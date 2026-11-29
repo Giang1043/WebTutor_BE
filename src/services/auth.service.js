@@ -2,13 +2,31 @@ const userRepository = require("../repositories/user.repository");
 const otpRepository = require("../repositories/otp.repository");
 const pendingRegistrationRepository = require("../repositories/pendingRegistration.repository");
 const { hashPassword, comparePassword } = require("../utils/hash");
-const { generateAccessToken, generateRefreshToken, verifyRefreshToken, generateResetToken, verifyResetToken } = require("../utils/token");
-const { generateOtp, getOtpExpiry, isResendTooSoon, getResendWaitSeconds, OTP_EXPIRES_MINUTES, MAX_OTP_ATTEMPTS } = require("../utils/otp");
+const {
+  generateAccessToken,
+  generateRefreshToken,
+  verifyRefreshToken,
+  generateResetToken,
+  verifyResetToken,
+  isResetTokenCurrent,
+} = require("../utils/token");
+const {
+  generateOtp,
+  hashOtp,
+  matchesOtp,
+  getOtpExpiry,
+  isResendTooSoon,
+  getResendWaitSeconds,
+  OTP_EXPIRES_MINUTES,
+  MAX_OTP_ATTEMPTS,
+} = require("../utils/otp");
 const { sendOtpEmail, sendForgotPasswordOtpEmail } = require("../utils/email");
+const { describeDevice } = require("../utils/device");
 const MESSAGE = require("../constants/message");
 const HTTP_STATUS = require("../constants/status");
 const ACCOUNT_TYPE = require("../constants/accountType");
 const OTP_TYPE = require("../constants/otpType");
+const ROLES = require("../constants/role");
 const AppError = require("../utils/AppError");
 const { UserMapper } = require("../mappers");
 const { OAuth2Client } = require("google-auth-library");
@@ -19,17 +37,25 @@ const GOOGLE_LOGIN_CLIENT_ID = process.env.GOOGLE_LOGIN_CLIENT_ID || process.env
 const googleClient = new OAuth2Client(GOOGLE_LOGIN_CLIENT_ID);
 
 // Cấp access token + refresh token và lưu refresh token cho người dùng
-const _issueTokens = async (user) => {
+// `req` để ghi lại thiết bị nào mở phiên này (hiện trong màn "Phiên đăng nhập").
+const _issueTokens = async (user, req) => {
   const payload = { id: user._id, email: user.email, role: user.role };
   const accessToken = generateAccessToken(payload);
   const refreshToken = generateRefreshToken(payload);
-  await userRepository.updateRefreshToken(user._id, refreshToken);
+  await userRepository.addSession(user._id, {
+    token: refreshToken,
+    ...(req ? describeDevice(req) : {}),
+  });
   return { accessToken, refreshToken };
 };
 
 // Kiểm tra OTP nhập vào; sai thì đếm số lần, vượt MAX_OTP_ATTEMPTS thì vô hiệu OTP (chống brute-force).
-const _assertOtpMatches = async (otpDoc, otp, { email, type }) => {
-  if (otpDoc.otp === otp) return;
+const _assertAndConsumeOtp = async (otpDoc, otp, { email, type }) => {
+  if (matchesOtp(otpDoc.otp, otp, { email, type })) {
+    const result = await otpRepository.deleteById(otpDoc._id);
+    if (result.deletedCount === 1) return;
+    throw new AppError(MESSAGE.OTP_EXPIRED, HTTP_STATUS.BAD_REQUEST);
+  }
 
   const attempts = await otpRepository.incrementAttempts(otpDoc._id);
   if (attempts >= MAX_OTP_ATTEMPTS) {
@@ -51,19 +77,29 @@ const _createAndSendOtp = async ({ email, fullName, type }) => {
   const otp = generateOtp();
   const expiresAt = getOtpExpiry();
 
-  await otpRepository.create({ email, otp, type, expiresAt });
+  const otpDoc = await otpRepository.create({
+    email,
+    otp: hashOtp(otp, { email, type }),
+    type,
+    expiresAt,
+  });
 
-  if (type === OTP_TYPE.FORGOT_PASSWORD) {
-    await sendForgotPasswordOtpEmail({ to: email, fullName, otp, expiresInMinutes: OTP_EXPIRES_MINUTES });
-  } else {
-    await sendOtpEmail({ to: email, fullName, otp, expiresInMinutes: OTP_EXPIRES_MINUTES });
+  try {
+    if (type === OTP_TYPE.FORGOT_PASSWORD) {
+      await sendForgotPasswordOtpEmail({ to: email, fullName, otp, expiresInMinutes: OTP_EXPIRES_MINUTES });
+    } else {
+      await sendOtpEmail({ to: email, fullName, otp, expiresInMinutes: OTP_EXPIRES_MINUTES });
+    }
+  } catch (error) {
+    await otpRepository.deleteById(otpDoc._id);
+    throw error;
   }
 };
 
 // ─── REGISTER ───
 
 // Đăng ký tài khoản mới: lưu tạm thông tin và gửi OTP xác thực
-const register = async ({ fullName, email, password, role, phone, dateOfBirth }) => {
+const register = async ({ fullName, email, password, phone, dateOfBirth }) => {
   const existingUser = await userRepository.findByEmail(email);
 
   if (existingUser) {
@@ -86,7 +122,7 @@ const register = async ({ fullName, email, password, role, phone, dateOfBirth })
     fullName,
     email,
     password: hashedPassword,
-    role,
+    role: ROLES.USER,
     phone,
     dateOfBirth,
   });
@@ -99,7 +135,7 @@ const register = async ({ fullName, email, password, role, phone, dateOfBirth })
 // ─── VERIFY OTP ───
 
 // Xác thực OTP đăng ký: tạo tài khoản trong DB và cấp token
-const verifyOtp = async ({ email, otp, type = OTP_TYPE.REGISTER }) => {
+const verifyOtp = async ({ email, otp, type = OTP_TYPE.REGISTER }, req) => {
   // Đã có tài khoản đã xác thực với email này → không cho xác thực lại
   const existingUser = await userRepository.findByEmail(email);
   if (existingUser && existingUser.isVerified) {
@@ -118,14 +154,14 @@ const verifyOtp = async ({ email, otp, type = OTP_TYPE.REGISTER }) => {
     throw new AppError(MESSAGE.OTP_EXPIRED, HTTP_STATUS.BAD_REQUEST);
   }
 
-  await _assertOtpMatches(otpDoc, otp, { email, type });
+  await _assertAndConsumeOtp(otpDoc, otp, { email, type });
 
   // OTP hợp lệ → giờ mới ghi tài khoản vào DB (đã kích hoạt sẵn)
   const user = await userRepository.create({
     fullName: pending.fullName,
     email: pending.email,
     password: pending.password,
-    role: pending.role,
+    role: ROLES.USER,
     phone: pending.phone,
     dateOfBirth: pending.dateOfBirth,
     type: ACCOUNT_TYPE.LOCAL,
@@ -139,7 +175,7 @@ const verifyOtp = async ({ email, otp, type = OTP_TYPE.REGISTER }) => {
     otpRepository.deleteByEmailAndType(email, type),
   ]);
 
-  const { accessToken, refreshToken } = await _issueTokens(user);
+  const { accessToken, refreshToken } = await _issueTokens(user, req);
   return { accessToken, refreshToken, user: UserMapper.toDTO(user) };
 };
 
@@ -159,7 +195,7 @@ const resendOtp = async ({ email, type = OTP_TYPE.REGISTER }) => {
       fullName: pending.fullName,
       email: pending.email,
       password: pending.password,
-      role: pending.role,
+      role: ROLES.USER,
       phone: pending.phone,
       dateOfBirth: pending.dateOfBirth,
     });
@@ -201,7 +237,7 @@ const forgotPassword = async ({ email }) => {
 
 // Xác thực OTP quên mật khẩu và cấp reset token
 const verifyForgotPasswordOtp = async ({ email, otp }) => {
-  const user = await userRepository.findByEmail(email);
+  const user = await userRepository.findByEmail(email, true);
   if (!user || !user.isVerified) {
     throw new AppError(MESSAGE.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
   }
@@ -211,12 +247,12 @@ const verifyForgotPasswordOtp = async ({ email, otp }) => {
     throw new AppError(MESSAGE.OTP_EXPIRED, HTTP_STATUS.BAD_REQUEST);
   }
 
-  await _assertOtpMatches(otpDoc, otp, { email, type: OTP_TYPE.FORGOT_PASSWORD });
+  await _assertAndConsumeOtp(otpDoc, otp, { email, type: OTP_TYPE.FORGOT_PASSWORD });
 
   // OTP hợp lệ → xóa và cấp resetToken
   await otpRepository.deleteByEmailAndType(email, OTP_TYPE.FORGOT_PASSWORD);
 
-  const resetToken = generateResetToken({ id: user._id, email: user.email });
+  const resetToken = generateResetToken({ id: user._id, email: user.email }, user.password);
 
   return { resetToken };
 };
@@ -237,18 +273,25 @@ const resetPassword = async ({ resetToken, newPassword }) => {
     throw new AppError(MESSAGE.USER_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
   }
 
-  if (typeof user.password === "string" && await comparePassword(newPassword, user.password)) {
+  if (typeof user.password !== "string" || !isResetTokenCurrent(decoded, user.password)) {
+    throw new AppError(MESSAGE.RESET_TOKEN_INVALID, HTTP_STATUS.UNAUTHORIZED);
+  }
+
+  if (await comparePassword(newPassword, user.password)) {
     throw new AppError(MESSAGE.RESET_PASSWORD_SAME_AS_OLD, HTTP_STATUS.BAD_REQUEST);
   }
 
   const hashedPassword = await hashPassword(newPassword);
-  await userRepository.updatePassword(user._id, hashedPassword);
+  const updated = await userRepository.resetPasswordIfCurrent(user._id, user.password, hashedPassword);
+  if (!updated) {
+    throw new AppError(MESSAGE.RESET_TOKEN_INVALID, HTTP_STATUS.UNAUTHORIZED);
+  }
 };
 
 // ─── LOGIN ───
 
 // Đăng nhập bằng email/mật khẩu và cấp token
-const login = async ({ email, password }) => {
+const login = async ({ email, password }, req) => {
   const user = await userRepository.findByEmail(email, true);
   if (!user) {
     throw new AppError(MESSAGE.INVALID_CREDENTIALS, HTTP_STATUS.UNAUTHORIZED);
@@ -276,15 +319,17 @@ const login = async ({ email, password }) => {
     throw new AppError(MESSAGE.INVALID_CREDENTIALS, HTTP_STATUS.UNAUTHORIZED);
   }
 
-  const { accessToken, refreshToken } = await _issueTokens(user);
+  const { accessToken, refreshToken } = await _issueTokens(user, req);
   return { accessToken, refreshToken, user: UserMapper.toDTO(user) };
 };
 
 // ─── LOGOUT ───
 
-// Đăng xuất: xoá refresh token của người dùng
-const logout = async (userId) => {
-  await userRepository.updateRefreshToken(userId, null);
+// Đăng xuất: chỉ đóng phiên của THIẾT BỊ đang gọi, các máy khác vẫn đăng nhập.
+// Không có token (cookie đã mất) thì đóng hết cho chắc — tránh phiên mồ côi không ai gỡ được.
+const logout = async (userId, token) => {
+  if (token) await userRepository.removeSessionByToken(userId, token);
+  else await userRepository.removeSessions(userId);
 };
 
 // ─── REFRESH TOKEN ───
@@ -301,19 +346,29 @@ const refreshToken = async (token) => {
     throw new AppError(MESSAGE.TOKEN_INVALID, HTTP_STATUS.UNAUTHORIZED);
   }
 
-  const user = await userRepository.findByRefreshToken(token);
+  // Token không còn trong phiên nào → phiên đã bị thu hồi từ thiết bị khác.
+  const user = await userRepository.findBySessionToken(token);
   if (!user) {
     throw new AppError(MESSAGE.REFRESH_TOKEN_INVALID, HTTP_STATUS.UNAUTHORIZED);
   }
 
-  const { accessToken, refreshToken: newRefreshToken } = await _issueTokens(user);
+  // Xoay token TẠI CHỖ trong phiên hiện có — không mở phiên mới, nếu không mỗi lần
+  // gia hạn lại đẻ thêm một dòng "thiết bị" giả trong danh sách.
+  const payload = { id: user._id, email: user.email, role: user.role };
+  const accessToken = generateAccessToken(payload);
+  const newRefreshToken = generateRefreshToken(payload);
+  const rotated = await userRepository.rotateSessionToken(user._id, token, newRefreshToken);
+  if (rotated.modifiedCount !== 1) {
+    throw new AppError(MESSAGE.REFRESH_TOKEN_INVALID, HTTP_STATUS.UNAUTHORIZED);
+  }
+
   return { accessToken, refreshToken: newRefreshToken };
 };
 
 // ─── GOOGLE LOGIN ───
 
 // Đăng nhập/đăng ký bằng Google: xác thực credential và cấp token
-const googleLogin = async ({ credential }) => {
+const googleLogin = async ({ credential }, req) => {
   let payload;
   try {
     const ticket = await googleClient.verifyIdToken({
@@ -341,7 +396,7 @@ const googleLogin = async ({ credential }) => {
       throw new AppError(MESSAGE.ACCOUNT_DEACTIVATED, HTTP_STATUS.FORBIDDEN);
     }
 
-    const { accessToken, refreshToken } = await _issueTokens(existingUser);
+    const { accessToken, refreshToken } = await _issueTokens(existingUser, req);
     return { accessToken, refreshToken, user: UserMapper.toDTO(existingUser) };
   }
 
@@ -353,7 +408,7 @@ const googleLogin = async ({ credential }) => {
     isVerified: true,
   });
 
-  const { accessToken, refreshToken } = await _issueTokens(newUser);
+  const { accessToken, refreshToken } = await _issueTokens(newUser, req);
   return { accessToken, refreshToken, user: UserMapper.toDTO(newUser) };
 };
 
