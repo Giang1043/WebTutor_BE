@@ -1,5 +1,6 @@
 const Joi = require("joi");
 const { GENDER_OPTIONS, TUTOR_LEVEL_OPTIONS, DAYS_OF_WEEK, PHONE_REGEX } = require("../constants/tutor");
+const { CLASS_APPLICATION_STATUS } = require("../constants/classApplication");
 const { validateBody, validateQuery } = require("../middlewares/validate.middleware");
 
 const availabilitySlotSchema = Joi.object({
@@ -49,7 +50,12 @@ const baseClassSchema = Joi.object({
   promoCode: Joi.string().trim().max(50).allow("", null).optional(),
 });
 
-const quoteClassSchema = baseClassSchema;
+// classId: báo giá lại khi sửa bài đã đăng
+const quoteClassSchema = baseClassSchema.keys({
+  classId: Joi.string()
+    .pattern(/^[0-9a-fA-F]{24}$/)
+    .optional(),
+});
 const createClassSchema = baseClassSchema;
 // Mời gia sư trực tiếp: như tạo lớp + bắt buộc id gia sư được mời (24 ký tự hex ObjectId)
 const createInviteSchema = baseClassSchema.keys({
@@ -70,6 +76,25 @@ const listClassQuerySchema = Joi.object({
   districtCode: Joi.number().integer().optional(),
   page: Joi.number().integer().min(1).default(1),
   limit: Joi.number().integer().min(1).max(50).default(6),
+});
+
+const classFeedQuerySchema = Joi.object({
+  subject: Joi.string().trim().allow("").max(100).optional(),
+  page: Joi.number().integer().min(1).default(1),
+  limit: Joi.number().integer().min(1).max(50).default(10),
+});
+
+const paginationQuerySchema = Joi.object({
+  page: Joi.number().integer().min(1).default(1),
+  limit: Joi.number().integer().min(1).max(50).default(10),
+});
+
+const applicationListQuerySchema = paginationQuerySchema.keys({
+  status: Joi.string()
+    .valid("all", ...Object.values(CLASS_APPLICATION_STATUS))
+    .optional(),
+  // Nhóm tab ở "Lớp của tôi", ưu tiên hơn status
+  group: Joi.string().valid("teaching", "waiting", "ended").optional(),
 });
 
 // Gia sư hủy đơn nhận lớp — bắt buộc nêu lý do
@@ -98,6 +123,9 @@ module.exports = {
   createInviteSchema,
   updateClassSchema,
   listClassQuerySchema,
+  classFeedQuerySchema,
+  paginationQuerySchema,
+  applicationListQuerySchema,
   cancelApplicationSchema,
   declineInvitationSchema,
   validateBody,

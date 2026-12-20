@@ -11,7 +11,15 @@ const MESSAGE = {
 
   // User
   USER_NOT_FOUND: "Không tìm thấy người dùng",
+  TUTOR_IDENTITY_LOCKED:
+    "Gia sư không thể tự đổi họ tên, giới tính, ngày sinh. Vui lòng liên hệ admin để được hỗ trợ.",
   UPDATE_PROFILE_SUCCESS: "Cập nhật thông tin cá nhân thành công",
+  CHANGE_PASSWORD_SUCCESS: "Đổi mật khẩu thành công. Vui lòng đăng nhập lại.",
+  CURRENT_PASSWORD_INCORRECT: "Mật khẩu hiện tại không đúng",
+  SESSION_LIST_SUCCESS: "Lấy danh sách phiên đăng nhập thành công",
+  SESSION_NOT_FOUND: "Phiên đăng nhập không tồn tại hoặc đã bị thu hồi",
+  SESSION_REVOKED: "Đã đăng xuất thiết bị",
+  SESSIONS_REVOKED: "Đã đăng xuất khỏi tất cả thiết bị",
   UPLOAD_AVATAR_SUCCESS: "Cập nhật ảnh đại diện thành công",
   UPLOAD_AVATAR_FAILED: "Tải ảnh lên thất bại",
   EMAIL_ALREADY_EXISTS: "Email đã được sử dụng",
@@ -45,6 +53,7 @@ const MESSAGE = {
   TOKEN_INVALID: "Token không hợp lệ hoặc đã hết hạn",
   TOKEN_EXPIRED: "Token đã hết hạn",
   REFRESH_TOKEN_INVALID: "Refresh token không hợp lệ",
+  REFRESH_TOKEN_SECRET_MISSING: "REFRESH_TOKEN_SECRET chưa được cấu hình",
 
   // Validation
   VALIDATION_ERROR: "Dữ liệu đầu vào không hợp lệ",
@@ -64,6 +73,7 @@ const MESSAGE = {
   ADMIN_UPDATE_USER_STATUS_SUCCESS: "Cập nhật trạng thái người dùng thành công",
   ADMIN_DELETE_USER_SUCCESS: "Xóa người dùng thành công",
   ADMIN_SELF_DEACTIVATE: "Không thể vô hiệu hóa chính tài khoản đang đăng nhập",
+  ADMIN_DELETE_USER_HAS_CLASSES: "Người dùng còn lớp chưa kết thúc. Hãy duyệt hủy hoặc xóa lớp trước, hoặc chỉ khóa tài khoản. Mã lớp",
   ADMIN_SELF_DELETE: "Không thể xóa chính tài khoản đang đăng nhập",
   ADMIN_SELF_ROLE_CHANGE: "Không thể thay đổi vai trò của chính tài khoản đang đăng nhập",
 
@@ -82,6 +92,20 @@ const MESSAGE = {
   CLASS_APPLICATION_STATS_SUCCESS: "Lấy thống kê đơn đăng ký nhận lớp thành công",
   CLASS_APPLICATION_APPROVE_SUCCESS: "Đã duyệt gia sư cho lớp thành công",
   CLASS_APPLICATION_REJECT_SUCCESS: "Đã từ chối đơn đăng ký nhận lớp",
+
+  // Thanh toán phí nhận lớp (gia sư trả phí qua VNPay sau khi được admin duyệt)
+  PAYMENT_INIT_SUCCESS: "Đang chuyển đến cổng thanh toán VNPay...",
+  PAYMENT_APPLICATION_NOT_APPROVED: "Chỉ có thể thanh toán phí cho lớp đã được admin duyệt",
+  PAYMENT_ALREADY_PAID: "Bạn đã thanh toán phí nhận lớp này rồi",
+  PAYMENT_PENDING_EXISTS: "Đã có một giao dịch đang chờ xử lý cho lớp này",
+  PAYMENT_INVALID_AMOUNT: "Không xác định được số tiền phí nhận lớp",
+  PAYMENT_NOT_FOUND: "Không tìm thấy giao dịch thanh toán",
+  PAYMENT_LIST_SUCCESS: "Lấy lịch sử thanh toán thành công",
+  PAYMENT_CONFIG_MISSING: "Cổng thanh toán chưa được cấu hình",
+  PAYMENT_PROVIDER_INVALID: "Cổng thanh toán không hợp lệ",
+  PAYMENT_PROVIDERS_LIST_SUCCESS: "Lấy danh sách cổng thanh toán thành công",
+  PAYMENT_ADMIN_LIST_SUCCESS: "Lấy danh sách thanh toán thành công",
+  STATS_SUMMARY_SUCCESS: "Lấy thống kê thành công",
 
   // Người đăng chọn gia sư từ danh sách ứng tuyển
   CLASS_APPLICANTS_LIST_SUCCESS: "Lấy danh sách gia sư ứng tuyển thành công",
@@ -164,11 +188,14 @@ const MESSAGE = {
   PRICING_CONFIG_MISSING: "Chưa cấu hình học phí, vui lòng chạy seed pricing",
   CLASS_NOT_FOUND: "Không tìm thấy lớp mới",
   INVALID_AREA: "Khu vực tỉnh/quận không hợp lệ",
+  CLASS_START_DATE_TOO_SOON:
+    "Ngày bắt đầu buổi học phải cách hôm nay ít nhất 2 ngày (không nhận hôm nay hoặc ngày mai).",
   CLASS_UPDATE_SUCCESS: "Cập nhật bài đăng thành công",
   CLASS_DELETE_SUCCESS: "Đã xóa bài đăng",
   CLASS_COMPLETE_SUCCESS: "Đã xác nhận hoàn thành lớp",
   CLASS_TRASH_SUCCESS: "Đã chuyển bài đăng vào thùng rác",
   CLASS_EDIT_FORBIDDEN: "Bạn không có quyền sửa bài đăng này.",
+  CLASS_EDIT_INVITE_PENDING: "Gia sư được mời chưa trả lời nên chưa thể sửa bài đăng.",
   CLASS_EDIT_ONLY_OPEN: "Chỉ có thể sửa bài đăng khi đang mở (chưa ghép gia sư).",
   CLASS_EDIT_HAS_APPLICANTS: "Không thể sửa bài đăng khi đã có gia sư ứng tuyển. Vui lòng xử lý đơn trước.",
   CLASS_DELETE_FORBIDDEN: "Bạn không có quyền xóa bài đăng này.",
@@ -176,12 +203,17 @@ const MESSAGE = {
     "Không thể xóa bài đăng khi đã có gia sư ứng tuyển hoặc nhận lớp. Vui lòng liên hệ admin nếu cần.",
   CLASS_COMPLETE_ONLY_MATCHED: "Chỉ lớp đã có gia sư nhận mới có thể xác nhận hoàn thành.",
   CLASS_COMPLETE_FORBIDDEN: "Bạn không có quyền xác nhận hoàn thành lớp này.",
+  CLASS_COMPLETE_FEE_UNPAID: "Gia sư chưa thanh toán phí nhận lớp nên chưa thể xác nhận hoàn thành.",
+  CLASS_COMPLETE_NOT_ENOUGH_SESSIONS: "Lớp chưa đủ số buổi điểm danh hợp lệ để xác nhận hoàn thành",
 
   // Class application (service) — thông báo nghiệp vụ tĩnh
   CLASS_APPLICATION_CLASS_CLOSED: "Lớp này không còn nhận đăng ký (đã có gia sư hoặc đã hết hạn).",
   CLASS_APPLICATION_CLASS_TAKEN: "Lớp này đã có gia sư được chọn hoặc đang xử lý, không thể nhận nữa.",
   CLASS_APPLICATION_DOCS_REQUIRED:
     "Bạn cần bổ sung ảnh CCCD và thẻ sinh viên/bằng cấp trong hồ sơ trước khi nhận lớp.",
+  CLASS_APPLICATION_SUBJECT_MISMATCH: "Bạn chưa đăng ký dạy môn học của lớp này.",
+  CLASS_APPLICATION_GENDER_MISMATCH: "Giới tính của bạn không đáp ứng yêu cầu của lớp này.",
+  CLASS_APPLICATION_LEVEL_MISMATCH: "Trình độ của bạn không đáp ứng yêu cầu của lớp này.",
   TUTOR_NOT_APPROVED: "Hồ sơ gia sư của bạn chưa được phê duyệt",
 
   // Profile change — giấy tờ
@@ -195,8 +227,21 @@ const MESSAGE = {
   TUTOR_TOP_MONTH_SUCCESS: "Lấy danh sách top gia sư tháng này thành công",
   TUTOR_NEW_SUCCESS: "Lấy danh sách gia sư mới thành công",
   TUTOR_SEARCH_SUCCESS: "Tìm kiếm gia sư thành công",
+  TUTOR_FILTER_EVENT_SUCCESS: "Đã ghi nhận bộ lọc",
   TUTOR_UPLOAD_DOC_SUCCESS: "Tải ảnh lên thành công",
   TUTOR_UPLOAD_DOC_FAILED: "Tải ảnh lên thất bại, vui lòng thử lại",
+
+  // Quét CCCD bằng service AI nội bộ
+  CCCD_VERIFY_SUCCESS: "Đã hoàn tất quét CCCD",
+  CCCD_IMAGES_REQUIRED: "Vui lòng chọn đủ ảnh CCCD mặt trước và mặt sau",
+  CCCD_FILE_INVALID: "Chỉ hỗ trợ ảnh CCCD định dạng JPG, PNG hoặc WEBP",
+  CCCD_FILE_TOO_LARGE: "Mỗi ảnh CCCD không được vượt quá 8MB",
+  CCCD_RATE_LIMITED: "Bạn đã quét CCCD quá nhiều lần, vui lòng thử lại sau ít phút.",
+  CCCD_UPLOAD_FAILED: "Không thể lưu ảnh CCCD an toàn, vui lòng thử lại sau.",
+  CCCD_RESPONSE_INVALID: "Dịch vụ quét CCCD trả về dữ liệu không hợp lệ",
+  CCCD_CONFIG_MISSING: "Cấu hình bảo mật quét CCCD chưa hợp lệ",
+  CCCD_ALREADY_USED: "CCCD này đã được dùng để đăng ký một tài khoản gia sư khác",
+  CCCD_RECEIPT_INVALID: "Kết quả quét đã hết hạn hoặc không khớp, vui lòng quét lại CCCD",
 
   // Tutor admin
   TUTOR_ADMIN_STATS_SUCCESS: "Lấy thống kê dashboard thành công",
@@ -231,6 +276,7 @@ const MESSAGE = {
   PROMO_NOT_EXISTS: "Mã ưu đãi không tồn tại",
   PROMO_INACTIVE: "Mã ưu đãi đã ngừng áp dụng",
   PROMO_NOT_OWNED: "Mã này không thuộc về bạn",
+  PROMO_HELD_BY_PAYMENT: "Mã này đang dùng cho một giao dịch khác, vui lòng thử lại sau 30 phút",
   PROMO_NOT_STARTED: "Mã ưu đãi chưa có hiệu lực",
   PROMO_EXPIRED: "Mã ưu đãi đã hết hạn",
   PROMO_USAGE_EXCEEDED: "Mã ưu đãi đã hết lượt sử dụng",
@@ -248,6 +294,10 @@ const MESSAGE = {
   LOOKUP_CREATE_SUCCESS: "Tạo lookup thành công",
   LOOKUP_UPDATE_SUCCESS: "Cập nhật lookup thành công",
   LOOKUP_DELETE_SUCCESS: "Xóa lookup thành công",
+  LOOKUP_CREATE_MANY_SUCCESS: "Tạo danh sách lookup thành công",
+  LOOKUP_DELETE_TYPE_SUCCESS: "Xóa nhóm lookup thành công",
+  LOOKUP_NOT_FOUND: "Không tìm thấy lookup",
+  LOOKUP_ALREADY_EXISTS: "Giá trị lookup đã tồn tại",
 
   // Notification
   NOTIFICATION_LIST_SUCCESS: "Lấy danh sách thông báo thành công",
@@ -285,6 +335,37 @@ const MESSAGE = {
   NOTIF_TUTOR_APPROVED:
     "Chúc mừng! Hồ sơ gia sư của bạn đã được phê duyệt. Bạn chính thức trở thành gia sư.",
   NOTIF_REVIEW_REPLIED: "Gia sư đã phản hồi đánh giá của bạn. Xem phản hồi trong trang chi tiết gia sư.",
+
+  // Attendance (Điểm danh buổi học)
+  ATTENDANCE_OVERVIEW_SUCCESS: "Lấy thông tin kỳ điểm danh thành công",
+  ATTENDANCE_SESSIONS_SUCCESS: "Lấy danh sách buổi điểm danh thành công",
+  ATTENDANCE_SESSION_DETAIL_SUCCESS: "Lấy chi tiết buổi điểm danh thành công",
+  ATTENDANCE_CHECKIN_SUCCESS: "Đã gửi yêu cầu check-in đầu buổi, đang chờ người đăng xác nhận",
+  ATTENDANCE_CHECKIN_CONFIRM_SUCCESS: "Đã xác nhận bắt đầu buổi học",
+  ATTENDANCE_CHECKIN_REJECT_SUCCESS: "Đã từ chối yêu cầu check-in",
+  ATTENDANCE_CHECKOUT_SUCCESS: "Đã gửi yêu cầu check-out cuối buổi, đang chờ người đăng xác nhận",
+  ATTENDANCE_CHECKOUT_CONFIRM_SUCCESS: "Đã xác nhận kết thúc buổi học",
+  ATTENDANCE_CHECKOUT_REJECT_SUCCESS: "Đã từ chối yêu cầu check-out",
+  ATTENDANCE_DISPUTE_SUCCESS: "Đã gửi yêu cầu hỗ trợ / khiếu nại đến quản trị viên",
+  ATTENDANCE_ADMIN_LIST_SUCCESS: "Lấy danh sách buổi điểm danh cho quản trị viên thành công",
+  ATTENDANCE_ADMIN_CONFIRM_SUCCESS: "Admin đã duyệt điểm danh thay học viên thành công",
+  ATTENDANCE_RESOLVE_SUCCESS: "Đã xử lý và lưu kết luận buổi điểm danh thành công",
+  ATTENDANCE_INIT_PERIOD_SUCCESS: "Đã khởi tạo kỳ điểm danh thành công",
+  ATTENDANCE_PERIOD_NOT_FOUND: "Không tìm thấy kỳ điểm danh cho lớp học này",
+  ATTENDANCE_PERIOD_NOT_STARTED: "Chưa đến ngày bắt đầu kỳ điểm danh",
+  ATTENDANCE_PERIOD_INACTIVE: "Kỳ điểm danh hiện không còn hoạt động",
+  ATTENDANCE_SESSION_NOT_FOUND: "Không tìm thấy buổi điểm danh",
+  ATTENDANCE_NOT_AUTHORIZED: "Bạn không có quyền truy cập thông tin điểm danh của lớp này",
+  ATTENDANCE_PHOTO_REQUIRED: "Vui lòng tải lên ảnh minh chứng điểm danh",
+  ATTENDANCE_ALREADY_IN_PROGRESS: "Bạn đang có một buổi học khác đang chờ xác nhận hoặc đang diễn ra",
+  ATTENDANCE_CONFIRM_EXPIRED: "Đã quá thời hạn 30 phút xác nhận. Vui lòng gửi yêu cầu hỗ trợ để admin xem xét.",
+  ATTENDANCE_INVALID_STATUS: "Trạng thái buổi điểm danh không hợp lệ cho thao tác này",
+  ATTENDANCE_CLASS_NOT_READY: "Lớp học chưa được duyệt gia sư hoặc chưa thanh toán phí nhận lớp",
+  ATTENDANCE_ADMIN_INSUFFICIENT_DURATION: "Thời lượng xác minh phải lớn hơn hoặc bằng số phút yêu cầu của lớp",
+  ATTENDANCE_DISPUTE_ALREADY_OPEN: "Buổi học này đang có một yêu cầu hỗ trợ chờ xử lý",
+  ATTENDANCE_PHOTO_UPLOAD_FAILED: "Tải ảnh điểm danh thất bại, vui lòng thử lại",
+  ATTENDANCE_SESSION_TOO_SHORT: "Buổi học chưa diễn ra đủ thời lượng yêu cầu nên chưa thể duyệt hợp lệ",
+  ATTENDANCE_DISPUTE_SESSION_OPEN: "Buổi học đang diễn ra hoặc chờ xác nhận, chưa thể gửi phản ánh. Hãy chờ buổi kết thúc hoặc từ chối xác nhận.",
 };
 
 module.exports = MESSAGE;

@@ -1,4 +1,5 @@
 const tutorRepository = require("../repositories/tutor.repository");
+const classApplicationRepository = require("../repositories/class.application.repository");
 const userRepository = require("../repositories/user.repository");
 const subjectService = require("./subject.service");
 const notificationService = require("./notification.service");
@@ -9,6 +10,8 @@ const HTTP_STATUS = require("../constants/status");
 const { TUTOR_STATUS } = require("../constants/tutor");
 const OCCUPATION_STATUS = require("../constants/occupationStatus");
 const { TutorMapper } = require("../mappers");
+const cccdService = require("./cccd.service");
+const learnerAffinityService = require("./learnerAffinity.service");
 
 // Hồ sơ chứng thực đầy đủ khi: có CCCD 2 mặt + (sinh viên: thẻ SV 2 mặt | còn lại: ≥1 bằng cấp).
 // Dùng để chặn nhận lớp và kiểm tra khi gia sư bổ sung hồ sơ.
@@ -36,6 +39,7 @@ const markTrusted = (dtos, trustedSet) => {
   return dtos;
 };
 
+// Đăng ký hồ sơ gia sư, hoặc nộp lại hồ sơ đã bị từ chối (kiểm tra môn học, năm tốt nghiệp → chờ duyệt)
 const registerTutor = async (userId, tutorData) => {
   const user = await userRepository.findById(userId);
   if (!user) {
@@ -43,8 +47,24 @@ const registerTutor = async (userId, tutorData) => {
   }
 
   const existing = await tutorRepository.findByUserId(userId);
-  if (existing) {
+  if (existing && existing.status !== TUTOR_STATUS.REJECTED) {
     throw new AppError(MESSAGE.TUTOR_ALREADY_REGISTERED, HTTP_STATUS.CONFLICT);
+  }
+
+  // Quét CCCD đang tạm ẩn: không có biên nhận thì admin tự đối chiếu ảnh khi duyệt.
+  tutorData.cccdVerification = tutorData.cccdVerificationReceipt
+    ? cccdService.consumeVerificationReceipt(
+        tutorData.cccdVerificationReceipt,
+        userId,
+        tutorData.cccdFrontImage,
+        tutorData.cccdBackImage
+      )
+    : null;
+  delete tutorData.cccdVerificationReceipt;
+  // shortcut: 2 tài khoản nộp cùng lúc vẫn lọt; cần chặn tuyệt đối thì thêm unique index.
+  const idNumberHash = tutorData.cccdVerification?.idNumberHash;
+  if (idNumberHash && (await tutorRepository.isCccdUsedByOther(idNumberHash, userId))) {
+    throw new AppError(MESSAGE.CCCD_ALREADY_USED, HTTP_STATUS.CONFLICT);
   }
 
   // Môn học phải thuộc danh mục đang bật (nguồn DB, không còn enum cứng)
@@ -83,7 +103,17 @@ const registerTutor = async (userId, tutorData) => {
     tutorData.studentCardBackImage = null;
   }
 
-  const tutor = await tutorRepository.create({ userId, ...tutorData });
+  // Chỉ chuyển khi hồ sơ vẫn đang bị từ chối → bấm gửi 2 lần thì lần sau nhận 409.
+  const tutor = existing
+    ? await tutorRepository.transitionStatus(existing._id, TUTOR_STATUS.REJECTED, {
+        ...tutorData,
+        status: TUTOR_STATUS.PENDING,
+        rejectionReason: null,
+      })
+    : await tutorRepository.create({ userId, ...tutorData });
+  if (!tutor) {
+    throw new AppError(MESSAGE.TUTOR_ALREADY_REGISTERED, HTTP_STATUS.CONFLICT);
+  }
 
   await notificationService.createNotification({
     userId,
@@ -95,6 +125,46 @@ const registerTutor = async (userId, tutorData) => {
   return await TutorMapper.toDTO(tutor, user, null, { includeDocuments: true });
 };
 
+// Ẩn SĐT/email ở mọi API công khai — liên hệ chỉ được chia sẻ giữa người đăng và gia sư
+// sau khi gia sư nhận lớp (tránh bị gọi làm phiền). Giữ dateOfBirth để FE tính tuổi.
+const stripContact = (dtos) => {
+  for (const dto of Array.isArray(dtos) ? dtos : [dtos]) {
+    delete dto.phone;
+    delete dto.email;
+  }
+  return dtos;
+};
+
+// 0h ngày 1 của tháng hiện tại theo giờ VN (UTC+7)
+const startOfMonthVN = (now = new Date()) => {
+  const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+  const vn = new Date(now.getTime() + VN_OFFSET_MS);
+  return new Date(Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), 1) - VN_OFFSET_MS);
+};
+
+// Điền số lớp nhận trong tháng: đếm từ đơn được duyệt nên sang tháng mới tự về 0.
+const fillMonthlyCounts = async (dtos) => {
+  const rows = await classApplicationRepository.countApprovedSince(
+    startOfMonthVN(),
+    dtos.map((dto) => dto.id),
+  );
+  const counts = new Map(rows.map((row) => [String(row._id), row.count]));
+  for (const dto of dtos) dto.classesAcceptedThisMonth = counts.get(String(dto.id)) || 0;
+};
+
+// Tài khoản của gia sư còn dùng được (không bị khóa/xóa); tutor phải được populate userId
+const isAccountVisible = (tutor) =>
+  Boolean(tutor.userId) && tutor.userId.isActive !== false && !tutor.userId.deletedAt;
+
+// Danh sách DTO công khai: kèm cờ uy tín, không có thông tin liên hệ
+const toPublicDTOList = async (tutors) => {
+  const dtoList = await TutorMapper.toDTOList(tutors);
+  markTrusted(dtoList, await getTrustedTutorIdSet());
+  await fillMonthlyCounts(dtoList);
+  return stripContact(dtoList);
+};
+
+// Lấy hồ sơ gia sư của người dùng hiện tại (kèm cờ uy tín)
 const getTutorProfile = async (userId) => {
   const tutor = await tutorRepository.findByUserId(userId);
   if (!tutor) {
@@ -105,14 +175,14 @@ const getTutorProfile = async (userId) => {
 
   // Chủ hồ sơ được xem lại ảnh giấy tờ của chính mình
   const dto = await TutorMapper.toDTO(tutor, user, null, { includeDocuments: true });
+  await fillMonthlyCounts([dto]);
   return markTrusted(dto, await getTrustedTutorIdSet());
 };
 
 // Lấy danh sách tất cả gia sư đã approved (có phân trang, sắp xếp theo totalClassesAccepted)
 const getActiveTutors = async (page = 1, limit = 20) => {
   const result = await tutorRepository.findAllApproved(page, limit);
-  const dtoList = await TutorMapper.toDTOList(result.tutors);
-  markTrusted(dtoList, await getTrustedTutorIdSet());
+  const dtoList = await toPublicDTOList(result.tutors);
   return {
     tutors: dtoList,
     total: result.total,
@@ -124,29 +194,29 @@ const getActiveTutors = async (page = 1, limit = 20) => {
 // Lấy top 10 gia sư nổi bật (sắp xếp theo tổng số lần nhận lớp)
 const getTopTutors = async (limit = 10) => {
   const tutors = await tutorRepository.findTopTutors(limit);
-  const dtoList = await TutorMapper.toDTOList(tutors);
-  return markTrusted(dtoList, await getTrustedTutorIdSet());
+  return toPublicDTOList(tutors);
 };
 
-// Lấy top 10 gia sư tháng hiện tại (sắp xếp theo classesAcceptedThisMonth)
+// Lấy top gia sư nhận nhiều lớp nhất tháng này (chưa ai nhận lớp → danh sách rỗng)
 const getTopTutorsThisMonth = async (limit = 10) => {
-  const tutors = await tutorRepository.findTopTutorsThisMonth(limit);
-  const dtoList = await TutorMapper.toDTOList(tutors);
-  return markTrusted(dtoList, await getTrustedTutorIdSet());
+  const rows = await classApplicationRepository.countApprovedSince(startOfMonthVN());
+  const tutors = await tutorRepository.findPublicByIds(rows.map((row) => row._id));
+  const byId = new Map(tutors.map((tutor) => [String(tutor._id), tutor]));
+  const ranked = rows.map((row) => byId.get(String(row._id))).filter(Boolean);
+  return toPublicDTOList(ranked.slice(0, limit));
 };
 
 // Lấy gia sư mới được approved (trong N ngày gần đây)
 const getNewTutors = async (days = 7, limit = 10) => {
   const tutors = await tutorRepository.findNewTutors(days, limit);
-  const dtoList = await TutorMapper.toDTOList(tutors);
-  return markTrusted(dtoList, await getTrustedTutorIdSet());
+  return toPublicDTOList(tutors);
 };
 
-// Tìm kiếm & lọc gia sư
-const searchActiveTutors = async (filters = {}, page = 1, limit = 20) => {
-  const result = await tutorRepository.searchTutors(filters, page, limit);
-  const dtoList = await TutorMapper.toDTOList(result.tutors);
-  markTrusted(dtoList, await getTrustedTutorIdSet());
+// Tìm kiếm & lọc gia sư (học viên đăng nhập được xếp theo mức quan tâm "môn|tỉnh")
+const searchActiveTutors = async (filters = {}, page = 1, limit = 20, user = null) => {
+  const affinity = await learnerAffinityService.getRankingContexts(user);
+  const result = await tutorRepository.searchTutors(filters, page, limit, { affinity });
+  const dtoList = await toPublicDTOList(result.tutors);
   return {
     tutors: dtoList,
     total: result.total,
@@ -155,26 +225,28 @@ const searchActiveTutors = async (filters = {}, page = 1, limit = 20) => {
   };
 };
 
+// Học viên áp dụng bộ lọc ở /tutors → ghi tín hiệu quan tâm
+const recordSearchFilter = (user, filters) => learnerAffinityService.recordFilter(user, filters);
+
 // Lấy chi tiết một gia sư (public endpoint)
 const getTutorById = async (tutorId) => {
   const tutor = await tutorRepository.findById(tutorId);
   if (!tutor) {
     throw new AppError(MESSAGE.TUTOR_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
   }
-  if (tutor.status !== TUTOR_STATUS.APPROVED) {
+  if (tutor.status !== TUTOR_STATUS.APPROVED || !isAccountVisible(tutor)) {
     throw new AppError(MESSAGE.TUTOR_NOT_FOUND, HTTP_STATUS.NOT_FOUND);
   }
   const dto = await TutorMapper.toDTO(tutor, null);
   markTrusted(dto, await getTrustedTutorIdSet());
-  // Ẩn thông tin liên hệ ở trang công khai /tutors/:id — SĐT/email chỉ được chia sẻ
-  // giữa người đăng và gia sư sau khi gia sư nhận lớp (tránh bị gọi làm phiền).
-  delete dto.phone;
-  delete dto.email;
-  return dto;
+  await fillMonthlyCounts([dto]);
+  return stripContact(dto);
 };
 
 module.exports = {
   hasCompleteDocuments,
+  isAccountVisible,
+  startOfMonthVN,
   registerTutor,
   getTutorProfile,
   getActiveTutors,
@@ -182,5 +254,6 @@ module.exports = {
   getTopTutorsThisMonth,
   getNewTutors,
   searchActiveTutors,
+  recordSearchFilter,
   getTutorById,
 };

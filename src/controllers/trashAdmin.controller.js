@@ -3,8 +3,8 @@ const { successResponse } = require("../utils/response");
 const HTTP_STATUS = require("../constants/status");
 const MESSAGE = require("../constants/message");
 
-const handleError = require("../utils/handleError");
 
+// Lấy danh sách mục trong thùng rác theo loại
 const getTrashItems = async (req, res, next) => {
   try {
     const data = await trashAdminService.getTrashItems(req.params.type, req.query);
@@ -14,10 +14,11 @@ const getTrashItems = async (req, res, next) => {
       data,
     });
   } catch (error) {
-    handleError(error, res, next);
+    next(error);
   }
 };
 
+// Đếm số mục trong thùng rác theo từng loại
 const getTrashCounts = async (req, res, next) => {
   try {
     const counts = await trashAdminService.getTrashCounts();
@@ -27,10 +28,11 @@ const getTrashCounts = async (req, res, next) => {
       data: { counts },
     });
   } catch (error) {
-    handleError(error, res, next);
+    next(error);
   }
 };
 
+// Khôi phục một mục từ thùng rác
 const restoreTrashItem = async (req, res, next) => {
   try {
     const result = await trashAdminService.restoreTrashItem(req.params.type, req.params.id);
@@ -40,10 +42,11 @@ const restoreTrashItem = async (req, res, next) => {
       data: result,
     });
   } catch (error) {
-    handleError(error, res, next);
+    next(error);
   }
 };
 
+// Xoá vĩnh viễn một mục trong thùng rác
 const purgeTrashItem = async (req, res, next) => {
   try {
     const result = await trashAdminService.purgeTrashItem(req.params.type, req.params.id);
@@ -53,7 +56,7 @@ const purgeTrashItem = async (req, res, next) => {
       data: result,
     });
   } catch (error) {
-    handleError(error, res, next);
+    next(error);
   }
 };
 

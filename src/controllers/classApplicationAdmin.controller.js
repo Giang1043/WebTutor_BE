@@ -3,8 +3,8 @@ const { successResponse } = require("../utils/response");
 const HTTP_STATUS = require("../constants/status");
 const MESSAGE = require("../constants/message");
 
-const handleError = require("../utils/handleError");
 
+// Lấy danh sách đơn nhận lớp cho admin
 const getClassApplications = async (req, res, next) => {
   try {
     const result = await classApplicationAdminService.getClassApplications(req.query);
@@ -14,10 +14,11 @@ const getClassApplications = async (req, res, next) => {
       data: result,
     });
   } catch (error) {
-    handleError(error, res, next);
+    next(error);
   }
 };
 
+// Lấy thống kê đơn nhận lớp
 const getClassApplicationStats = async (req, res, next) => {
   try {
     const stats = await classApplicationAdminService.getClassApplicationStats(req.query);
@@ -27,10 +28,11 @@ const getClassApplicationStats = async (req, res, next) => {
       data: { stats },
     });
   } catch (error) {
-    handleError(error, res, next);
+    next(error);
   }
 };
 
+// Duyệt đơn nhận lớp
 const approveClassApplication = async (req, res, next) => {
   try {
     const application = await classApplicationAdminService.approveClassApplication(req.params.id);
@@ -40,10 +42,11 @@ const approveClassApplication = async (req, res, next) => {
       data: { application },
     });
   } catch (error) {
-    handleError(error, res, next);
+    next(error);
   }
 };
 
+// Từ chối đơn nhận lớp
 const rejectClassApplication = async (req, res, next) => {
   try {
     const application = await classApplicationAdminService.rejectClassApplication(req.params.id, req.body.rejectionReason);
@@ -53,7 +56,7 @@ const rejectClassApplication = async (req, res, next) => {
       data: { application },
     });
   } catch (error) {
-    handleError(error, res, next);
+    next(error);
   }
 };
 

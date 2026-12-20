@@ -1,11 +1,47 @@
 const Joi = require("joi");
 const {
   OCCUPATION_STATUS,
+  GENDER_OPTIONS,
   PHONE_REGEX,
   TIME_REGEX,
   DAYS_OF_WEEK,
 } = require("../constants/tutor");
-const { validate } = require("../middlewares/validate.middleware");
+const { validate, validateQuery } = require("../middlewares/validate.middleware");
+
+const activeTutorsQuerySchema = Joi.object({
+  page: Joi.number().integer().min(1).default(1),
+  limit: Joi.number().integer().min(1).max(50).default(20),
+});
+
+const topTutorsQuerySchema = Joi.object({
+  limit: Joi.number().integer().min(1).max(50).default(10),
+});
+
+const newTutorsQuerySchema = Joi.object({
+  days: Joi.number().integer().min(1).max(365).default(7),
+  limit: Joi.number().integer().min(1).max(50).default(10),
+});
+
+const searchTutorsQuerySchema = Joi.object({
+  name: Joi.string().trim().allow("").max(100).optional(),
+  subject: Joi.string().trim().allow("").max(100).optional(),
+  occupationStatus: Joi.string()
+    .valid(...Object.values(OCCUPATION_STATUS))
+    .allow("")
+    .optional(),
+  gender: Joi.string().valid(...GENDER_OPTIONS).allow("").optional(),
+  yearOfBirth: Joi.number().integer().min(1900).max(new Date().getFullYear()).optional(),
+  province: Joi.number().integer().positive().optional(),
+  district: Joi.number().integer().positive().optional(),
+  page: Joi.number().integer().min(1).default(1),
+  limit: Joi.number().integer().min(1).max(50).default(20),
+});
+
+// Sự kiện học viên áp dụng bộ lọc ở /tutors (chỉ môn + tỉnh dùng cho cá nhân hóa)
+const searchFilterEventSchema = Joi.object({
+  subject: Joi.string().trim().allow("").max(100).optional(),
+  province: Joi.number().integer().positive().optional(),
+});
 
 const availabilitySlotSchema = Joi.object({
   day: Joi.string()
@@ -157,6 +193,11 @@ const registerTutorSchema = Joi.object({
     "any.required": "Ảnh CCCD mặt sau là bắt buộc",
   }),
 
+  // Biên nhận do BE ký sau khi quét (không bắt buộc); tutor.service xác minh user + đúng hai URL ở trên.
+  cccdVerificationReceipt: Joi.string().max(8192).allow("", null).optional().messages({
+    "string.max": "Kết quả quét CCCD không hợp lệ",
+  }),
+
   // Thẻ sinh viên mặt trước: bắt buộc khi là sinh viên. Mặt sau: tùy chọn.
   studentCardFrontImage: Joi.string()
     .uri()
@@ -300,4 +341,10 @@ module.exports = {
   rejectTutorSchema,
   profileChangeRequestSchema,
   validate,
+  validateQuery,
+  activeTutorsQuerySchema,
+  topTutorsQuerySchema,
+  newTutorsQuerySchema,
+  searchTutorsQuerySchema,
+  searchFilterEventSchema,
 };

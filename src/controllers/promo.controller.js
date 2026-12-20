@@ -3,10 +3,10 @@ const { successResponse } = require("../utils/response");
 const HTTP_STATUS = require("../constants/status");
 const MESSAGE = require("../constants/message");
 
-const handleError = require("../utils/handleError");
 
 // ──────────────────────────── Admin ────────────────────────────
 
+// Tạo mã giảm giá mới
 const createPromo = async (req, res, next) => {
   try {
     const promo = await promoService.createPromo(req.body);
@@ -16,10 +16,11 @@ const createPromo = async (req, res, next) => {
       data: { promo },
     });
   } catch (error) {
-    handleError(error, res, next);
+    next(error);
   }
 };
 
+// Lấy danh sách mã giảm giá cho admin
 const listPromos = async (req, res, next) => {
   try {
     const data = await promoService.listPromos(req.query);
@@ -29,10 +30,11 @@ const listPromos = async (req, res, next) => {
       data,
     });
   } catch (error) {
-    handleError(error, res, next);
+    next(error);
   }
 };
 
+// Cập nhật mã giảm giá
 const updatePromo = async (req, res, next) => {
   try {
     const promo = await promoService.updatePromo(req.params.id, req.body);
@@ -42,10 +44,11 @@ const updatePromo = async (req, res, next) => {
       data: { promo },
     });
   } catch (error) {
-    handleError(error, res, next);
+    next(error);
   }
 };
 
+// Xoá mã giảm giá
 const deletePromo = async (req, res, next) => {
   try {
     const promo = await promoService.deletePromo(req.params.id, req.user.id);
@@ -55,12 +58,13 @@ const deletePromo = async (req, res, next) => {
       data: { promo },
     });
   } catch (error) {
-    handleError(error, res, next);
+    next(error);
   }
 };
 
 // ──────────────────────────── Public (đã đăng nhập) ────────────────────────────
 
+// Kiểm tra và áp dụng mã giảm giá cho số tiền đơn hàng
 const validatePromo = async (req, res, next) => {
   try {
     const result = await promoService.validatePromoForAmount(req.body.code, req.body.amount, req.user.id);
@@ -70,7 +74,7 @@ const validatePromo = async (req, res, next) => {
       data: result,
     });
   } catch (error) {
-    handleError(error, res, next);
+    next(error);
   }
 };
 
@@ -84,7 +88,7 @@ const getMyVouchers = async (req, res, next) => {
       data: result,
     });
   } catch (error) {
-    handleError(error, res, next);
+    next(error);
   }
 };
 

@@ -1,6 +1,7 @@
 require("dotenv").config();
 const mongoose = require("mongoose");
 const Tutor = require("../src/models/tutor.model");
+const { assertSeedAllowed } = require("./_seedSafety");
 
 const connectDB = async () => {
   try {
@@ -16,17 +17,12 @@ const updateTutorFields = async () => {
   try {
     console.log("🔄 Bắt đầu cập nhật fields cho tutor...");
 
-    const result = await Tutor.updateMany(
-      {},
-      {
-        $set: {
-          totalClassesAccepted: 0,
-          classesAcceptedThisMonth: 0,
-        },
-      }
+    const totalResult = await Tutor.updateMany(
+      { totalClassesAccepted: { $exists: false } },
+      { $set: { totalClassesAccepted: 0 } },
     );
 
-    console.log(`✓ Cập nhật ${result.modifiedCount} tutor documents`);
+    console.log(`✓ Backfill totalClassesAccepted: ${totalResult.modifiedCount}`);
   } catch (error) {
     console.error("✗ Lỗi khi cập nhật:", error);
   } finally {
@@ -36,6 +32,7 @@ const updateTutorFields = async () => {
 };
 
 const main = async () => {
+  assertSeedAllowed("seedUpdateTutorFields");
   await connectDB();
   await updateTutorFields();
 };

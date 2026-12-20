@@ -1,10 +1,7 @@
 const locationCache = require("../utils/locationCache");
 
 class TutorMapper {
-  // options.includeDocuments: chỉ thêm ảnh giấy tờ (CCCD/bằng cấp) cho người được phép xem
-  // (chủ hồ sơ + admin). Mặc định KHÔNG trả để không lộ ở endpoint công khai.
-  // Tham số `cache` giữ lại cho tương thích chữ ký cũ nhưng không còn dùng — tên tỉnh/huyện
-  // lấy từ locationCache (RAM), không query DB nữa (xem utils/locationCache.js).
+  // Chuyển hồ sơ gia sư thành DTO (includeDocuments để kèm ảnh giấy tờ cho người được phép xem)
   static async toDTO(tutor, user, cache = null, options = {}) {
     if (!tutor) {
       throw new Error("TutorMapper.toDTO: tutor is required");
@@ -14,10 +11,14 @@ class TutorMapper {
     const teachingAreas = TutorMapper._resolveTeachingAreas(tutor.teachingAreas);
     const currentArea = TutorMapper._resolveCurrentArea(tutor.currentArea);
 
+    // Mã băm số CCCD chỉ dùng nội bộ để dò trùng.
+    const { idNumberHash, ...cccdVerification } =
+      tutor.cccdVerification?.toObject?.() ?? tutor.cccdVerification ?? {};
     const documents = options.includeDocuments
       ? {
           cccdFrontImage: tutor.cccdFrontImage || null,
           cccdBackImage: tutor.cccdBackImage || null,
+          cccdVerification: tutor.cccdVerification ? cccdVerification : null,
           studentCardFrontImage: tutor.studentCardFrontImage || null,
           studentCardBackImage: tutor.studentCardBackImage || null,
           certificateImages: tutor.certificateImages || [],
@@ -47,7 +48,7 @@ class TutorMapper {
       publicCertificateImages: tutor.publicCertificateImages || [],
       availability: tutor.availability,
       totalClassesAccepted: tutor.totalClassesAccepted ?? 0,
-      classesAcceptedThisMonth: tutor.classesAcceptedThisMonth ?? 0,
+      classesAcceptedThisMonth: 0, // tutor.service điền số thật (đếm đơn được duyệt trong tháng)
       averageRating: tutor.averageRating ?? 0,
       reviewCount: tutor.reviewCount ?? 0,
       // Huy hiệu "Gia sư uy tín" — service set true cho top theo điểm Bayesian.
@@ -60,6 +61,7 @@ class TutorMapper {
     };
   }
 
+  // Chuyển danh sách gia sư thành danh sách DTO
   static async toDTOList(tutors, options = {}) {
     if (!Array.isArray(tutors)) return [];
     await locationCache.ensureLoaded(); // nạp 1 lần cho cả list; toDTO đọc từ RAM
@@ -87,6 +89,7 @@ class TutorMapper {
     };
   }
 
+  // Đọc tên tỉnh/huyện của khu vực hiện tại từ cache
   static _resolveCurrentArea(currentArea) {
     if (!currentArea || !currentArea.province || !currentArea.district) return null;
 

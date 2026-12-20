@@ -3,8 +3,8 @@ const { successResponse } = require("../utils/response");
 const HTTP_STATUS = require("../constants/status");
 const MESSAGE = require("../constants/message");
 
-const handleError = require("../utils/handleError");
 
+// Lấy danh sách yêu cầu huỷ đơn nhận lớp cho admin
 const getApplicationCancellations = async (req, res, next) => {
   try {
     const result = await cancellationAdminService.getApplicationCancellations(req.query);
@@ -14,10 +14,11 @@ const getApplicationCancellations = async (req, res, next) => {
       data: result,
     });
   } catch (error) {
-    handleError(error, res, next);
+    next(error);
   }
 };
 
+// Duyệt yêu cầu huỷ đơn nhận lớp
 const approveCancellation = async (req, res, next) => {
   try {
     const application = await cancellationAdminService.approveCancellation(req.params.id);
@@ -27,10 +28,11 @@ const approveCancellation = async (req, res, next) => {
       data: { application },
     });
   } catch (error) {
-    handleError(error, res, next);
+    next(error);
   }
 };
 
+// Từ chối yêu cầu huỷ đơn nhận lớp
 const rejectCancellation = async (req, res, next) => {
   try {
     const application = await cancellationAdminService.rejectCancellation(req.params.id, req.body.rejectionReason);
@@ -40,7 +42,7 @@ const rejectCancellation = async (req, res, next) => {
       data: { application },
     });
   } catch (error) {
-    handleError(error, res, next);
+    next(error);
   }
 };
 
